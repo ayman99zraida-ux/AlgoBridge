@@ -1,0 +1,7 @@
+AlgoBridge.html
+.DS_Store
+Thumbs.db
+node_modules/
+
+
+.openai/
