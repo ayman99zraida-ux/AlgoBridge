@@ -1,5 +1,6 @@
 // Pure trace generators. A frame owns its data so seeking never mutates history.
 function sortTrace(kind, input) {
+  if (kind === 'quick') return quickTrace(input);
   const a = [...input], frames = [], done = [];
   function record(action, i, j, line, mark = -1) {
     const inserting=kind==='insertion' && (action==='insertCompare'||action==='swap');
@@ -179,4 +180,131 @@ function simplex({goal,c,rows}) {
   }
   return frames;
 }
-if(typeof module!=='undefined') module.exports={sortTrace,searchTrace,treeLayout,structureTrace,pointerTrace,simplex};
+// Lomuto partition, with a fixed pivot at the end of each active range.
+function quickTrace(input) {
+  const a = input.slice(), done = [], frames = [];
+  function visit(lo, hi) {
+    if (lo > hi) return;
+    if (lo === hi) {
+      done.push(lo);
+      return;
+    }
+    const pivot = a[hi];
+    function record(action, line, i, j = -1) {
+      frames.push({action, line, a: a.slice(), done: done.slice(), lo, hi, i, j, pivot});
+    }
+    record('choosePivot', 3, hi);
+    let boundary = lo;
+    for (let j = lo; j < hi; j++) {
+      record('comparePivot', 6, j, hi);
+      if (a[j] <= pivot) {
+        if (boundary !== j) {
+          [a[boundary], a[j]] = [a[j], a[boundary]];
+          record('swap', 7, boundary, j);
+        }
+        boundary++;
+      }
+    }
+    [a[boundary], a[hi]] = [a[hi], a[boundary]];
+    done.push(boundary);
+    record('placePivot', 10, boundary);
+    visit(lo, boundary - 1);
+    visit(boundary + 1, hi);
+  }
+  visit(0, a.length - 1);
+  frames.push({a, action: 'sorted', done: a.map((_, i) => i), i: -1, j: -1, line: -1});
+  return frames;
+}
+
+// Undirected graph. The order of vertices breaks ties deterministically.
+// An edge is [from, to, weight], where weight is nonnegative.
+function graphTrace(kind, {vertices, edges, start, end}) {
+  const adjacency = new Map(vertices.map(v => [v, []]));
+  if (!['bfs','dfs','dijkstra'].includes(kind) || adjacency.size !== vertices.length ||
+      !adjacency.has(start) || (kind === 'dijkstra' && !adjacency.has(end))) {
+    throw new Error('Invalid graph or traversal');
+  }
+  for (const [u, v, w] of edges) {
+    if (!adjacency.has(u) || !adjacency.has(v) || !Number.isFinite(w) || w < 0) {
+      throw new Error('Edges require known vertices and nonnegative weights');
+    }
+    adjacency.get(u).push([v, w]);
+    adjacency.get(v).push([u, w]);
+  }
+  const rank = new Map(vertices.map((v, i) => [v, i]));
+  for (const list of adjacency.values()) list.sort(([a],[b]) => rank.get(a) - rank.get(b));
+  const seen = new Set(), order = [], frames = [], frontier = [];
+  const distances = Object.fromEntries(vertices.map(v => [v, Infinity]));
+  const parents = new Map();
+  function record(action, line, active, extra = {}) {
+    frames.push({action, line, active, order: order.slice(), frontier: frontier.slice(),
+      dist: {...distances}, ...extra});
+  }
+  if (kind === 'bfs') {
+    frontier.push(start);
+    seen.add(start);
+    record('beginBFS', 1, start);
+    while (frontier.length) {
+      const u = frontier.shift();
+      order.push(u);
+      record('visitBFS', 4, u);
+      for (const [v] of adjacency.get(u)) {
+        if (seen.has(v)) continue;
+        seen.add(v);
+        frontier.push(v);
+        record('enqueue', 9, v, {from: u});
+      }
+    }
+  } else if (kind === 'dfs') {
+    function visit(u, from) {
+      seen.add(u);
+      order.push(u);
+      frontier.push(u);
+      record('visitDFS', 3, u, {from});
+      for (const [v] of adjacency.get(u)) {
+        if (!seen.has(v)) visit(v, u);
+      }
+      frontier.pop();
+      record('backtrack', 7, u, {parent: frontier.at(-1)});
+    }
+    visit(start);
+  } else {
+    distances[start] = 0;
+    record('distStart', 2, start);
+    while (seen.size < vertices.length) {
+      let u;
+      for (const v of vertices) {
+        if (!seen.has(v) && distances[v] < (u === undefined ? Infinity : distances[u])) u = v;
+      }
+      if (u === undefined) break;
+      seen.add(u);
+      order.push(u);
+      record('settle', 6, u);
+      if (u === end) {
+        const path = [end];
+        while (parents.has(path[0])) path.unshift(parents.get(path[0]));
+        record('route', 7, end, {path});
+        return frames;
+      }
+      for (const [v, weight] of adjacency.get(u)) {
+        if (seen.has(v)) continue;
+        const previous = distances[v], cost = distances[u] + weight;
+        const improve = cost < previous;
+        if (improve) {
+          distances[v] = cost;
+          parents.set(v, u);
+        }
+        record(improve ? 'relax' : 'retain', improve ? 11 : 10, v,
+          {from: u, weight, previous, cost});
+      }
+    }
+    record('unreachable', 5, end);
+    return frames;
+  }
+  record('traversed', kind === 'bfs' ? 10 : 8, null, {unseen: vertices.length - seen.size});
+  return frames;
+}
+
+if (typeof module !== 'undefined') {
+  module.exports = {sortTrace, searchTrace, treeLayout, structureTrace, pointerTrace, simplex, graphTrace};
+}

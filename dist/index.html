@@ -3,27 +3,32 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AlgoBridge</title>
-<meta name="description" content="Step through sorting, searching, data structures, C pointers and linear programming in three languages.">
+<title>Qantra</title>
+<meta name="description" content="Qantra • Interactive study guides, worked examples and algorithm labs in English, French and Arabic.">
 <link rel="icon" href="brand.svg">
 <link rel="stylesheet" href="style.css">
 <script defer src="engine.js"></script>
 <script defer src="lessons.js"></script>
+<script defer src="courses.js"></script>
+<script defer src="graphs.js"></script>
+<script defer src="study.js"></script>
 <script defer src="app.js"></script>
 </head>
 <body>
 <div id="shade"></div>
 <aside id="sidebar">
-  <div class="brand" dir="ltr"><img src="brand.svg" alt="">AlgoBridge<button id="closeSide"></button></div>
+  <div class="brand" dir="ltr"><a href="#home"><img src="brand.svg" alt="">Qantra</a><button id="closeSide"></button></div>
   <nav id="topics"></nav>
   <div class="bottom"><button id="help"></button></div>
 </aside>
 <div id="page">
   <header><button id="menu"></button><div id="crumb"></div>
-    <div class="tools"><label class="select" id="langBox"><select id="lang"><option value="en">English</option><option value="fr">Français</option><option value="ar">العربية</option></select></label><button id="theme"></button></div>
+    <div class="tools"><button id="finder"></button><label class="select" id="langBox"><select id="lang"><option value="en">English</option><option value="fr">Français</option><option value="ar">العربية</option></select></label><button id="theme"></button></div>
   </header>
-  <main>
-    <div class="intro"><div><div class="heading"><h1></h1><span id="level"></span></div>
+  <main id="study"></main>
+  <main id="lab" hidden>
+    <div id="labLinks"></div>
+    <div class="intro"><div><div class="heading"><h1 id="labTitle"></h1><span id="level"></span></div>
       <p id="description"></p></div>
       <div class="actions"><button id="shuffle"></button><button id="edit"></button></div>
     </div>
@@ -43,12 +48,13 @@
         <div class="panelTitle"><h2 id="codeTitle"></h2><label class="select"><select id="syntax"></select></label><button id="copy"></button></div>
         <div id="code" dir="ltr" tabindex="0"></div>
       </section>
-      <section id="explain" class="card" aria-live="polite"><h2 id="stepTitle"></h2><p id="detail"></p></section>
+      <section id="explain" class="card" aria-live="polite"><h2 id="stepTitle"></h2><p id="detail"></p><output id="triangleWork"></output></section>
       <section id="complex" class="card"><h2 id="metricsTitle"></h2><div id="metrics"></div></section>
     </div>
   </main>
 </div>
 <dialog id="modal"><form id="form"><div class="panelTitle"><h2 id="dialogTitle"></h2><button type="button" id="close"></button></div>
 <div id="fields"></div><p id="error" role="alert"></p><div id="foot"></div></form></dialog>
+<dialog id="searchDialog" aria-labelledby="findTitle"><div class="panelTitle"><h2 id="findTitle"></h2><button id="hideFinder"></button></div><input type="search" id="query" autocomplete="off"><div id="matches"></div></dialog>
 <div id="toast" role="status"></div>
 </body></html>

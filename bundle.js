@@ -7,6 +7,6 @@ const html = read('index.html')
   .replaceAll('brand.svg', logo)
   .replace('<link rel="stylesheet" href="style.css">', () => '<style>' + read('style.css') + '</style>')
   .replace(/<script defer src="[^"]+"><\/script>/g, '')
-  .replace('</body>', () => ['engine','lessons','app'].map(name =>
+  .replace('</body>', () => ['engine','lessons','courses','graphs','study','app'].map(name =>
     '<script>\n' + read(name + '.js') + '\n</script>').join('\n') + '\n</body>');
-fs.writeFileSync(path.resolve(process.argv[2] || 'AlgoBridge.html'), html);
+fs.writeFileSync(path.resolve(process.argv[2] || 'Qantra.html'), html);

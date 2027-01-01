@@ -32,13 +32,13 @@ let lang=['fr','ar'].includes(read('lang'))?read('lang'):'en';
 let dark=read('theme')==='dark';
 const L=(...text)=>text[['en','fr','ar'].indexOf(lang)];
 const nameOf=k=>L(...labels[k]);
-const sorts=['bubble','selection','insertion'], structures=['list','stack','queue','tree'];
-const topics=[...sorts,'search',...structures,'pointer','lp'];
+const sorts=['bubble','selection','insertion','quick'], structures=['list','stack','queue','tree'];
+const topics=[...sorts,'search',...structures,'pointer','lp','bfs','dfs','dijkstra'];
 const current=()=>topics.includes(location.hash.slice(1))?location.hash.slice(1):'bubble';
-let kind=current(),openSort=true,frames=[],pos=0,timer=null;
+let kind=current(),frames=[],pos=0,timer=null;
 const isSort=()=>sorts.includes(kind), bars=()=>isSort()||kind==='search';
 const initial=[64,38,82,46,95,27,73,52,87,35];
-const inputs={bubble:[...initial],selection:[...initial],insertion:[...initial],search:[10,16,24,31,39,48,55,69,76,88],list:[12,35,48,62],queue:[14,22,31,48,67],stack:[12,25,38,51],tree:[50,28,76,14,39,61,87],pointer:[12,25]};
+const inputs={quick:[33,71,16,82,40,25,60,54],bubble:[...initial],selection:[...initial],insertion:[...initial],search:[10,16,24,31,39,48,55,69,76,88],list:[12,35,48,62],queue:[14,22,31,48,67],stack:[12,25,38,51],tree:[50,28,76,14,39,61,87],pointer:[12,25]};
 let target=55;
 const examples=[
  {goal:'max',c:[3,2],rows:[[1,1,'<=',4],[1,0,'<=',2],[0,1,'<=',3]]},
@@ -50,35 +50,26 @@ const resultText=f=>'x₁ = '+fmt(f.solution[0])+', x₂ = '+fmt(f.solution[1])+
 function build(reset=true){
  stop();
  const input=inputs[kind];
- frames=isSort()?sortTrace(kind,input):kind==='search'?searchTrace(input,target):kind==='pointer'?pointerTrace(input):kind==='lp'?simplex(model):structureTrace(kind,input);
- pos=reset?(structures.includes(kind)?Math.min(2,frames.length-1):0):Math.min(pos,frames.length-1);
+ frames=isGraph()?graphTrace(kind,graph):isSort()?sortTrace(kind,input):kind==='search'?searchTrace(input,target):kind==='pointer'?pointerTrace(input):kind==='lp'?simplex(model):structureTrace(kind,input);
+ pos=reset?0:Math.min(pos,frames.length-1);
  $('seek').max=frames.length-1;
  renderCode(); draw();
-}
-function nav(){
- const item=k=>'<a href="#'+k+'" '+(kind===k?'aria-current="page"':'')+'>'+(sorts.includes(k)?'<i></i>':icon(k))+nameOf(k)+'</a>';
- const group=k=>'<h3>'+nameOf(k)+'</h3>';
- $('topics').innerHTML=group('algorithms')+'<button id="sortGroup" aria-expanded="'+openSort+'">'+icon('sorting')+nameOf('sorting')+icon('down')+'</button>'+(openSort?'<div class="sub">'+sorts.map(item).join('')+'</div>':'')+item('search')+group('structures')+structures.map(item).join('')+group('more')+item('pointer')+item('lp');
- $('sortGroup').onclick=()=>{openSort=!openSort;nav()};
- $('topics').querySelectorAll('a').forEach(a=>a.onclick=()=>document.body.classList.remove('show'));
- const root=structures.includes(kind)?'structures':bars()?'algorithms':'more';
- $('crumb').innerHTML=[root,...(isSort()?['sorting']:[]),kind].map(k=>'<span>'+nameOf(k)+'</span>').join(icon('down'));
 }
 function layout(){
  document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';
  $('lang').value=lang; $('lang').ariaLabel=L('Language','Langue','اللغة');
- document.title=nameOf(kind)+' · AlgoBridge';
- nav(); theme();
+ theme();
  button('menu','menu',L('Toggle menu','Afficher ou masquer le menu','القائمة'));
  button('closeSide','close',L('Close','Fermer','إغلاق'));
  button('help','help',L('Quick guide','Guide rapide','دليل سريع'),true);
- document.querySelector('h1').textContent=nameOf(kind);
- const hard=['lp','pointer','tree'].includes(kind);
+ if (!inLab()) return;
+ $('labTitle').textContent=nameOf(kind);
+ const hard=['lp','pointer','tree','quick','dijkstra'].includes(kind);
  $('level').innerHTML=icon('bars')+(hard?L('Intermediate','Intermédiaire','متوسط'):L('Easy','Facile','سهل'));
  $('level').className=hard?'medium':'';
  $('description').textContent=L(...descriptions[kind]);
- button('shuffle','shuffle',kind==='lp'?L('Example','Exemple','مثال'):L('Shuffle','Mélanger','خلط'),true);
- button('edit','edit',bars()?L('Edit array','Modifier','تعديل المصفوفة'):kind==='lp'?L('Edit model','Modifier','تعديل النموذج'):L('Edit values','Modifier','تعديل القيم'),true);
+ button('shuffle','shuffle',isGraph()?L('New graph','Autre graphe','رسم جديد'):kind==='lp'?L('Example','Exemple','مثال'):L('Shuffle','Mélanger','خلط'),true);
+ button('edit','edit',isGraph()?L('Edit graph','Modifier','تعديل الرسم'):bars()?L('Edit array','Modifier','تعديل المصفوفة'):kind==='lp'?L('Edit model','Modifier','تعديل النموذج'):L('Edit values','Modifier','تعديل القيم'),true);
  $('visualTitle').innerHTML=icon('chart')+L('Visualization','Visualisation','التمثيل المرئي');
  button('zoom','zoom',L('Expand','Agrandir','تكبير'));
  $('codeTitle').innerHTML=icon('code')+L('Code','Code','الكود');
@@ -112,23 +103,44 @@ function drawBars(f){
  const max=Math.max(...f.a),n=f.a.length;
  const comparing=L('Comparing','Comparaison','مقارنة'),sorted=L('Sorted','Trié','مرتب');
  $('legend').innerHTML=legendItem('orange',comparing)+(isSort()?legendItem('pink',L('Swapping','Échange','تبديل'))+legendItem('green',sorted):legendItem('green',L('Found','Trouvé','موجود'))+'<strong>'+L('Target','Cible','الهدف')+' '+target+'</strong>');
+ if (kind==='quick') $('legend').innerHTML += legendItem('accent',L('Pivot','Pivot','المحور'));
  const chart=$('canvas');
  if(!chart.querySelector('.plot')||chart.querySelector('.plot').children.length!==n)chart.innerHTML='<div class="plot" dir="ltr">'+f.a.map((_,i)=>'<div><div class="bar"><b></b></div><small>'+i+'</small></div>').join('')+'</div>';
  [...chart.firstChild.children].forEach((cell,i)=>{
   const active=f.i===i||f.j===i;
+  const pivot=kind==='quick'&&f.hi===i&&f.action!=='placePivot';
   const color=f.action==='hit'?'green':f.action==='swap'?'pink':'orange';
   const bar=cell.firstChild;
-  bar.className='bar '+(active?color:f.done?.includes(i)?'green':i<f.low||i>f.high?'faded':'');
+  bar.className='bar '+(pivot?'pivotBar':f.action==='placePivot'&&f.i===i?'green':active?color:f.done?.includes(i)?'green':i<f.low||i>f.high||i<f.lo||i>f.hi?'faded':'');
   bar.style.height=(f.a[i]/max*94+6)+'%';
   bar.firstChild.textContent=f.a[i];
  });
 }
 function drawModel(f){
  const term=(m,d)=>(Math.abs(m)>1e-9?(m===1?'':m===-1?'−':fmt(m))+'M'+(Math.abs(d)>1e-9?(d>0?'+':'')+fmt(d):''):fmt(d));
- const body=f.table.map((r,i)=>'<tr class="'+(i===f.row?'pivotRow':'')+'"><th>'+f.names[f.basis[i]]+'</th>'+r.map((v,j)=>'<td class="'+(j===f.col?(i===f.row?'pivot':'pivotCol'):'')+'">'+fmt(v)+'</td>').join('')+'<td>'+fmt(f.ratios?.[i])+'</td></tr>').join('');
+ const cell=(value,i,j)=>f.action==='pivot'
+   ? '<button class="calcCell" data-r="'+i+'" data-c="'+j+'" aria-label="'+f.names[f.basis[i]]+' / '+(f.names[j]||'b')+' = '+fmt(value)+'">'+fmt(value)+'</button>'
+   : fmt(value);
+ const body=f.table.map((r,i)=>'<tr class="'+(i===f.row?'pivotRow':'')+'"><th>'+f.names[f.basis[i]]+'</th>'+r.map((v,j)=>'<td class="'+(j===f.col?(i===f.row?'pivot':'pivotCol'):'')+'">'+cell(v,i,j)+'</td>').join('')+'<td>'+fmt(f.ratios?.[i])+'</td></tr>').join('');
  const header=[L('Basis','Base','الأساس'),...f.names,'b','θ'];
  $('canvas').innerHTML='<div class="tableWrap" dir="ltr"><table><thead><tr>'+header.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+body+'<tr><th>Cj−Zj</th>'+f.names.map((_,j)=>'<td>'+term(f.m[j],f.d[j])+'</td>').join('')+'<td colspan="2"></td></tr></tbody></table></div>';
- $('legend').textContent=f.action==='pivot'?L('θ = ratio · Highlighted cell = pivot','θ = rapport · Case colorée = pivot','θ = النسبة · الخلية المميزة هي المحور'):explain(f);
+ $('legend').textContent=f.action==='pivot'?L('θ = ratio · Select a cell to see its calculation','θ = rapport · Cliquez sur une case pour voir le calcul','θ = النسبة · اختر خلية لعرض حسابها'):explain(f);
+ for(const btn of $('canvas').querySelectorAll('.calcCell')){
+   btn.onclick=()=>{
+     stop();playLabel();
+     $('canvas').querySelectorAll('.calcCell').forEach(b=>b.setAttribute('aria-pressed',b===btn));
+     const i=+btn.dataset.r, j=+btn.dataset.c, r=f.row, c=f.col, t=f.table;
+     const a=t[i][j], b=t[i][c], d=t[r][j], p=t[r][c];
+     const normal=i===r;
+     const value=normal?a/p:a-b*(d/p);
+     const label=normal?L('Normalize the pivot row','Normaliser la ligne pivot','توحيد صف المحور'):L('Triangle method','Méthode du triangle','طريقة المثلث');
+     const formula=normal?'a ÷ p':'a − (b × c) ÷ p';
+     const number=x=>x<0?'('+fmt(x)+')':fmt(x);
+     const calc=normal?number(a)+' ÷ '+number(p):number(a)+' − ('+number(b)+' × '+number(d)+') ÷ '+number(p);
+     $('triangleWork').innerHTML='<strong>'+label+'</strong> · <bdi dir="ltr">'+formula+'</bdi><bdi dir="ltr">'+calc+' ≈ '+fmt(value)+'</bdi><small>'+
+       L('Calculated with unrounded entries.','Calcul effectué avant arrondi.','حُسبت النتيجة قبل التقريب.')+'</small>';
+   };
+ }
 }
 function drawStructure(f){
  const a=f.a;
@@ -154,21 +166,23 @@ function equation(r){
 function draw(){
  const f=frames[pos], last=frames.length-1;
  $('legend').removeAttribute('dir');
- if(bars())drawBars(f);else if(kind==='lp')drawModel(f);else drawStructure(f);
- $('detail').textContent=explain(f);
+ $('triangleWork').replaceChildren();
+ if(isGraph())drawGraph(f);else if(bars())drawBars(f);else if(kind==='lp')drawModel(f);else drawStructure(f);
+ $('detail').textContent=explainNew(f)??explain(f);
  $('seek').value=pos; $('seek').style.setProperty('--progress',(last?pos/last*100:100)+'%');
  $('steps').innerHTML=L('Step','Étape','الخطوة')+' <bdi dir="ltr">'+(pos+1)+' / '+frames.length+'</bdi>';
  $('prev').disabled=pos===0;$('next').disabled=pos===last;$('play').disabled=!last;
  playLabel();
  const lines=$('code').children;
  let line=f.action==='fixed'&&kind==='bubble'?({C:12,Python:8,JavaScript:10}[$('syntax').value]):f.line;
+ if (kind==='quick' && $('syntax').value==='C') line++;
  if(f.action==='sorted')line=-1;
- const lineCount=f.action==='swap'&&$('syntax').value==='C'?3:1;
+ const lineCount=f.action==='swap'&&kind!=='quick'&&$('syntax').value==='C'?3:1;
  [...lines].forEach((l,i)=>l.classList.toggle('highlight',i+1>=line&&i+1<line+lineCount));
  const active=lines[line-1],box=$('code');
  if(active&&(active.offsetTop<box.scrollTop||active.offsetTop+32>box.scrollTop+box.clientHeight))box.scrollTop=active.offsetTop-box.clientHeight/2;
- const time=isSort()?'O(n²)':kind==='search'?'O(log n)':kind==='tree'?'O(n)':'O(1)';
- const space=structures.includes(kind)?'O(n)':'O(1)';
+ const time=isGraph()?(kind==='dijkstra'?'O(V² + E)':'O(V + E)'):isSort()?'O(n²)':kind==='search'?'O(log n)':kind==='tree'?'O(n)':'O(1)';
+ const space=isGraph()?'O(V)':kind==='quick'?'O(n)':structures.includes(kind)?'O(n)':'O(1)';
  const metric=(k,v)=>'<div>'+k+'<b dir="ltr">'+v+'</b></div>';
  $('metrics').innerHTML=kind==='lp'?'<div dir="ltr"><b>'+model.goal+' Z = '+equation(model.c)+'</b>'+model.rows.map(equation).join(' · ')+'<br>x₁, x₂ ≥ 0</div>':metric(structures.includes(kind)?L('Per insertion','Par insertion','لكل إدراج'):L('Time (worst)','Temps (pire cas)','الزمن في أسوأ حالة'),time)+metric(structures.includes(kind)?L('Storage','Stockage','التخزين'):L('Extra space','Espace auxiliaire','مساحة إضافية'),space);
 }
@@ -201,7 +215,11 @@ function dialog(guide){
  $('foot').innerHTML=guide?'':'<button class="primary">'+L('Apply','Appliquer','تطبيق')+'</button>';
  const fields=$('fields');
  if(guide){
- fields.innerHTML='<p>'+L('Choose a topic in the sidebar. Edit the input, then play or drag the timeline to inspect a step. The highlighted code follows your position.','Choisissez un thème, modifiez les données et lancez la lecture. Déplacez le curseur pour revoir une étape et la ligne correspondante.','اختر موضوعًا وعدّل المدخلات ثم شغّل العرض. حرّك شريط التقدم لمراجعة خطوة وسطر الكود الموافق لها.')+'</p><p>'+L('Space to play or pause · Left and right to step · R to reset · Esc to exit expanded view.','Espace pour démarrer ou suspendre · Flèches gauche et droite pour naviguer · R pour recommencer · Échap pour quitter le mode agrandi.','المسافة للتشغيل أو الإيقاف · السهمان للتنقل · R للإعادة · Esc للخروج من التكبير.')+'</p><p>'+L('Complexity describes the algorithm, excluding saved frames. Binary search assumes sorted input. Tree insertion shows the worst case. The list keeps a tail pointer.','La complexité exclut les étapes enregistrées. La recherche suppose un tableau trié. L’insertion dans l’arbre indique le pire cas. La liste conserve un pointeur de queue.','التعقيد لا يشمل تخزين الخطوات. البحث يفترض مصفوفة مرتبة. إدراج الشجرة في أسوأ حالة. للقائمة مؤشر لنهايتها.')+'</p><p>'+L('Simplex uses nonnegative variables, signed reduced costs and a symbolic M penalty. For minimization, costs are negated internally. Values are rounded to five decimal places.','Le simplexe utilise des variables positives ou nulles, les coûts réduits signés et une pénalité M symbolique. En minimisation, les coûts sont inversés en interne. Affichage à cinq décimales au maximum.','يفترض السمبلكس متغيرات غير سالبة مع عقوبة M رمزية. عند التصغير تُعكس إشارة التكاليف داخليًا. تُعرض القيم حتى خمس منازل عشرية.')+'</p>';
+ fields.innerHTML='<p>'+L('Open a subject for examples and questions. Practice offers five mixed questions or a full topic. The bookmark and correct answers are stored in this browser. Press / to search.',
+ 'Ouvrez une matière pour accéder aux exemples et aux questions. Révisez avec cinq questions mixtes ou une matière entière. Favoris et réussites restent dans ce navigateur. Appuyez sur / pour chercher.',
+ 'افتح مادة للأمثلة والأسئلة. تدرّب على خمسة أسئلة متنوعة أو مادة كاملة. تبقى العلامات والنتائج في هذا المتصفح. اضغط / للبحث.')+'</p><p>'+L('Choose a topic in the sidebar. Edit the input, then play or drag the timeline to inspect a step. The highlighted code follows your position.','Choisissez un thème, modifiez les données et lancez la lecture. Déplacez le curseur pour revoir une étape et la ligne correspondante.','اختر موضوعًا وعدّل المدخلات ثم شغّل العرض. حرّك شريط التقدم لمراجعة خطوة وسطر الكود الموافق لها.')+'</p><p>'+L('Space to play or pause · Left and right to step · R to reset · Esc to exit expanded view.','Espace pour démarrer ou suspendre · Flèches gauche et droite pour naviguer · R pour recommencer · Échap pour quitter le mode agrandi.','المسافة للتشغيل أو الإيقاف · السهمان للتنقل · R للإعادة · Esc للخروج من التكبير.')+'</p><p>'+L('Complexity describes the algorithm, excluding saved frames. Binary search assumes sorted input. Tree insertion shows the worst case. The list keeps a tail pointer.','La complexité exclut les étapes enregistrées. La recherche suppose un tableau trié. L’insertion dans l’arbre indique le pire cas. La liste conserve un pointeur de queue.','التعقيد لا يشمل تخزين الخطوات. البحث يفترض مصفوفة مرتبة. إدراج الشجرة في أسوأ حالة. للقائمة مؤشر لنهايتها.')+'</p><p>'+L('Simplex uses nonnegative variables, signed reduced costs and a symbolic M penalty. For minimization, costs are negated internally. Values are rounded to five decimal places.','Le simplexe utilise des variables positives ou nulles, les coûts réduits signés et une pénalité M symbolique. En minimisation, les coûts sont inversés en interne. Affichage à cinq décimales au maximum.','يفترض السمبلكس متغيرات غير سالبة مع عقوبة M رمزية. عند التصغير تُعكس إشارة التكاليف داخليًا. تُعرض القيم حتى خمس منازل عشرية.')+'</p>';
+ }else if(isGraph()){
+ graphEditor(fields);
  }else if(kind==='lp'){
  fields.innerHTML='<select id="goal" aria-label="Z"><option value="max">Max Z</option><option value="min">Min Z</option></select>'+lpRow(model.c)+'<p>'+L('Constraints','Contraintes','القيود')+' · x₁, x₂ ≥ 0</p><div id="rows">'+model.rows.map(lpRow).join('')+'</div><button id="add" type="button">+ '+L('Add constraint','Ajouter une contrainte','إضافة قيد')+'</button>';
  $('goal').value=model.goal;
@@ -219,7 +237,8 @@ function dialog(guide){
 }
 $('form').onsubmit=e=>{
  e.preventDefault();
- if(kind==='lp'){
+ if(isGraph()){readGraph()}
+ else if(kind==='lp'){
  const values=r=>[...r.querySelectorAll('input')].map(el=>Number(el.value));
  const rows=[...$('rows').children].map(r=>{const [a,b,c]=values(r);return [a,b,['<=','>=','='][r.querySelector('select').selectedIndex],c]});
  model={goal:$('goal').value,c:values(document.querySelector('.lpRow')),rows};
@@ -235,7 +254,11 @@ $('form').onsubmit=e=>{
 $('help').onclick=()=>dialog(true);$('edit').onclick=()=>dialog(false);
 $('close').onclick=()=>$('modal').close();
 $('shuffle').onclick=()=>{
- if(kind==='lp')model=examples[sample=1-sample];
+ if(isGraph()){
+   graph={...graph,edges:originalEdges.map(([a,b])=>[a,b,1+Math.floor(Math.random()*9)]),
+     start:graph.vertices[(graph.vertices.indexOf(graph.start)+1)%6]};
+   if(graph.start===graph.end)graph.end=graph.vertices[(graph.vertices.indexOf(graph.start)+3)%6];
+ }else if(kind==='lp')model=examples[sample=1-sample];
  else{
  const a=inputs[kind].map(()=>Math.floor(Math.random()*90)+10);
  inputs[kind]=a;
@@ -248,7 +271,7 @@ $('copy').onclick=async()=>{
  catch{const t=document.createElement('textarea');t.value=sourceText();document.body.append(t);t.select();const ok=document.execCommand('copy');t.remove();notify(ok?L('Copied','Copié','نُسخ'):L('Select code to copy','Sélectionnez le code à copier','حدد الكود للنسخ'))}
 };
 $('theme').onclick=()=>{dark=!dark;save('theme',dark?'dark':'light');theme()};
-$('lang').onchange=e=>{lang=e.target.value;save('lang',lang);layout();build(false)};
+$('lang').onchange=e=>{lang=e.target.value;save('lang',lang);renderPage(false)};
 $('syntax').onchange=()=>{renderCode();draw()};
 $('seek').oninput=e=>jump(+e.target.value);
 $('play').onclick=toggle;
@@ -260,15 +283,12 @@ $('zoom').onclick=()=>{
  const full=document.body.classList.toggle('expanded');
  button('zoom',full?'close':'zoom',full?L('Close','Fermer','إغلاق'):L('Expand','Agrandir','تكبير'));
 };
-window.onhashchange=()=>{
- kind=current();if(isSort())openSort=true;
- if(document.body.classList.contains('expanded'))$('zoom').click();
- layout();build();scrollTo(0,0);
-};
+window.onhashchange=()=>renderPage(true);
 document.addEventListener('keydown',e=>{
- if($('modal').open||e.altKey||e.metaKey||e.ctrlKey)return;
+ if($('searchDialog').open||$('modal').open||e.altKey||e.metaKey||e.ctrlKey)return;
  if(e.key==='Escape'){
  document.body.classList.remove('show');if(document.body.classList.contains('expanded'))$('zoom').click();return}
+ if(!inLab())return;
  if(e.target.matches('input,select,textarea')||e.code==='Space'&&e.target.matches('button,a'))return;
  if(e.code==='Space'){e.preventDefault();toggle()}
  if(e.key==='ArrowLeft')jump(pos-1);if(e.key==='ArrowRight')jump(pos+1);
@@ -276,5 +296,5 @@ document.addEventListener('keydown',e=>{
 });
 $('langBox').insertAdjacentHTML('afterbegin',icon('globe'));
 document.querySelectorAll('.select').forEach(el=>el.insertAdjacentHTML('beforeend',icon('down')));
-layout();build();
+renderPage(true);
 
